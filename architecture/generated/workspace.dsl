@@ -73,11 +73,6 @@ workspace {
           componentShopapi -> componentInventoryservice "reserveStock"
           componentInventoryservice -> componentInventoryrepository "getStock"
           componentInventoryrepository -> componentInventorydatabase "getStock"
-          componentInventoryservice -> componentInventoryrepository "updateStock"
-          componentInventoryrepository -> componentInventorydatabase "updateStock"
-          componentShopapi -> componentSalesservice "recordSale"
-          componentSalesservice -> componentSalesrepository "save"
-          componentSalesrepository -> componentSalesdatabase "save"
         }
       }
       styles {

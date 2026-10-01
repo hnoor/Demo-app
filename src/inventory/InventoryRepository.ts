@@ -20,21 +20,21 @@ export class InventoryRepository {
 
 
   @C4Operation()
-  getStock(
+  async getStock(
     sku: string,
-  ): number {
-    return this.database.getStock(
+  ): Promise<number> {
+    return await this.database.getStock(
       sku,
     );
   }
 
 
   @C4Operation()
-  updateStock(
+  async updateStock(
     sku: string,
     quantity: number,
-  ): void {
-    this.database.updateStock(
+  ): Promise<void> {
+    await this.database.updateStock(
       sku,
       quantity,
     );

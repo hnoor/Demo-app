@@ -20,12 +20,12 @@ export class PosUi {
 
 
   @C4Operation()
-  checkout(
+  async checkout(
     sku: string,
     quantity: number,
     unitPrice: number,
-  ): void {
-    this.api.checkout(
+  ): Promise<void> {
+    await this.api.checkout(
       sku,
       quantity,
       unitPrice,
@@ -34,10 +34,10 @@ export class PosUi {
 
 
   @C4Operation()
-  getStock(
+  async getStock(
     sku: string,
-  ): number {
-    return this.api.getStock(
+  ): Promise<number> {
+    return await this.api.getStock(
       sku,
     );
   }

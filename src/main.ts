@@ -24,13 +24,13 @@ console.log(
 
 console.log(
   "Milk stock before sale:",
-  app.ui.getStock(
+  await app.ui.getStock(
     "MILK-001",
   ),
 );
 
 
-app.ui.checkout(
+await app.ui.checkout(
   "MILK-001",
   2,
   25,
@@ -39,7 +39,7 @@ app.ui.checkout(
 
 console.log(
   "Milk stock after sale:",
-  app.ui.getStock(
+  await app.ui.getStock(
     "MILK-001",
   ),
 );

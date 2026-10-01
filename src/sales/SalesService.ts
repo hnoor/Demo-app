@@ -20,12 +20,12 @@ export class SalesService {
 
 
   @C4Operation()
-  recordSale(
+  async recordSale(
     sku: string,
     quantity: number,
     unitPrice: number,
-  ): void {
-    this.repository.save({
+  ): Promise<void> {
+    await this.repository.save({
       sku,
       quantity,
       unitPrice,

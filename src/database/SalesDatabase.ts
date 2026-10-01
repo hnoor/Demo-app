@@ -24,9 +24,9 @@ export class SalesDatabase {
 
 
   @C4Operation()
-  save(
+  async save(
     sale: SaleRecord,
-  ): void {
+  ): Promise<void> {
     this.sales.push(sale);
   }
 

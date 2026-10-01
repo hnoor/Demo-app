@@ -35,15 +35,15 @@ describe(
 
     it(
       "completes a sale",
-      () => {
-        app.ui.checkout(
+      async () => {
+        await app.ui.checkout(
           "MILK-001",
           2,
           25,
         );
 
         expect(
-          app.inventoryDatabase.getStock(
+          await app.inventoryDatabase.getStock(
             "MILK-001",
           ),
         ).toBe(18);
@@ -66,9 +66,9 @@ describe(
 
     it(
       "reads stock through the normal application layers",
-      () => {
+      async () => {
         expect(
-          app.ui.getStock(
+          await app.ui.getStock(
             "BREAD-001",
           ),
         ).toBe(10);
@@ -78,21 +78,26 @@ describe(
 
     it(
       "rejects a sale when stock is insufficient",
-      () => {
-        expect(
-          () =>
-            app.ui.checkout(
-              "MILK-001",
-              50,
-              25,
-            ),
-        ).toThrow(
+      async () => {
+        await expect(
+          app.ui.checkout(
+            "MILK-001",
+            50,
+            25,
+          ),
+        ).rejects.toThrow(
           "Insufficient stock",
         );
 
         expect(
           app.salesDatabase.all(),
         ).toHaveLength(0);
+
+        expect(
+          await app.inventoryDatabase.getStock(
+            "MILK-001",
+          ),
+        ).toBe(20);
       },
     );
   },

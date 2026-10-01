@@ -27,17 +27,17 @@ export class ShopApi {
 
 
   @C4Operation()
-  checkout(
+  async checkout(
     sku: string,
     quantity: number,
     unitPrice: number,
-  ): void {
-    this.inventoryService.reserveStock(
+  ): Promise<void> {
+    await this.inventoryService.reserveStock(
       sku,
       quantity,
     );
 
-    this.salesService.recordSale(
+    await this.salesService.recordSale(
       sku,
       quantity,
       unitPrice,
@@ -46,10 +46,10 @@ export class ShopApi {
 
 
   @C4Operation()
-  getStock(
+  async getStock(
     sku: string,
-  ): number {
-    return this.inventoryService.getStock(
+  ): Promise<number> {
+    return await this.inventoryService.getStock(
       sku,
     );
   }

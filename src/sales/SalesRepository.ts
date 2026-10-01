@@ -21,10 +21,10 @@ export class SalesRepository {
 
 
   @C4Operation()
-  save(
+  async save(
     sale: SaleRecord,
-  ): void {
-    this.database.save(
+  ): Promise<void> {
+    await this.database.save(
       sale,
     );
   }

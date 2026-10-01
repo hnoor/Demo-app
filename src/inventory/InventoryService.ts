@@ -20,12 +20,12 @@ export class InventoryService {
 
 
   @C4Operation()
-  reserveStock(
+  async reserveStock(
     sku: string,
     quantity: number,
-  ): void {
+  ): Promise<void> {
     const available =
-      this.repository.getStock(
+      await this.repository.getStock(
         sku,
       );
 
@@ -36,7 +36,7 @@ export class InventoryService {
       );
     }
 
-    this.repository.updateStock(
+    await this.repository.updateStock(
       sku,
       available - quantity,
     );
@@ -44,10 +44,10 @@ export class InventoryService {
 
 
   @C4Operation()
-  getStock(
+  async getStock(
     sku: string,
-  ): number {
-    return this.repository.getStock(
+  ): Promise<number> {
+    return await this.repository.getStock(
       sku,
     );
   }

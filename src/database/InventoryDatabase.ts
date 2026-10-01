@@ -28,18 +28,18 @@ export class InventoryDatabase {
 
 
   @C4Operation()
-  getStock(
+  async getStock(
     sku: string,
-  ): number {
+  ): Promise<number> {
     return this.stock.get(sku) ?? 0;
   }
 
 
   @C4Operation()
-  updateStock(
+  async updateStock(
     sku: string,
     quantity: number,
-  ): void {
+  ): Promise<void> {
     this.stock.set(
       sku,
       quantity,
