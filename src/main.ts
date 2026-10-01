@@ -1,10 +1,19 @@
 import {
+  globalC4ModelBuilder,
+} from "@oselvar/c4";
+
+import {
   createApplication,
 } from "./bootstrap.js";
 
 
 const app =
   createApplication();
+
+
+globalC4ModelBuilder.startCallchain(
+  "Demo Shop POS",
+);
 
 
 app.inventoryDatabase.seedStock(
