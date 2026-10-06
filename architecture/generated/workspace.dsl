@@ -4,6 +4,12 @@ workspace {
       tags "POS System"
       containerShopapplication = container "ShopApplication" {
         tags "Application"
+        componentAuditlogger = component "AuditLogger" {
+          tags "Utility"
+        }
+        componentHighfanoutcoordinator = component "HighFanoutCoordinator" {
+          tags "Utility"
+        }
         componentInventorydatabase = component "InventoryDatabase" {
           tags "Database"
           tags "Persistence Layer"
@@ -14,12 +20,21 @@ workspace {
         componentInventoryservice = component "InventoryService" {
           tags "Service Layer"
         }
+        componentLoyaltynotifier = component "LoyaltyNotifier" {
+          tags "Utility"
+        }
         componentPosui = component "PosUi" {
           tags "UI Layer"
+        }
+        componentReceiptprinter = component "ReceiptPrinter" {
+          tags "Utility"
         }
         componentSalesdatabase = component "SalesDatabase" {
           tags "Database"
           tags "Persistence Layer"
+        }
+        componentSalesmetricspublisher = component "SalesMetricsPublisher" {
+          tags "Utility"
         }
         componentSalesrepository = component "SalesRepository" {
           tags "Persistence Layer"
@@ -29,6 +44,9 @@ workspace {
         }
         componentShopapi = component "ShopApi" {
           tags "API Layer"
+        }
+        componentStocksnapshotter = component "StockSnapshotter" {
+          tags "Utility"
         }
       }
     }
@@ -44,6 +62,11 @@ workspace {
     componentSalesservice -> componentSalesrepository "save"
     componentPosui -> componentShopapi "checkout"
     componentPosui -> componentShopapi "getStock"
+    componentHighfanoutcoordinator -> componentAuditlogger "writeAuditLog"
+    componentHighfanoutcoordinator -> componentLoyaltynotifier "notifyCustomer"
+    componentHighfanoutcoordinator -> componentReceiptprinter "printReceipt"
+    componentHighfanoutcoordinator -> componentSalesmetricspublisher "publishMetrics"
+    componentHighfanoutcoordinator -> componentStocksnapshotter "captureStockSnapshot"
 
     views {
       dynamic * {
@@ -73,6 +96,15 @@ workspace {
           componentShopapi -> componentInventoryservice "reserveStock"
           componentInventoryservice -> componentInventoryrepository "getStock"
           componentInventoryrepository -> componentInventorydatabase "getStock"
+        }
+      }
+      dynamic * {
+        title "executes a component with excessive outgoing dependencies" {
+          componentHighfanoutcoordinator -> componentReceiptprinter "printReceipt"
+          componentHighfanoutcoordinator -> componentAuditlogger "writeAuditLog"
+          componentHighfanoutcoordinator -> componentLoyaltynotifier "notifyCustomer"
+          componentHighfanoutcoordinator -> componentStocksnapshotter "captureStockSnapshot"
+          componentHighfanoutcoordinator -> componentSalesmetricspublisher "publishMetrics"
         }
       }
       styles {
