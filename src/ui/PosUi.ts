@@ -1,16 +1,8 @@
-import {
-  C4Component,
-  C4Operation,
-} from "@oselvar/c4";
+import { C4Component, C4Operation } from "@oselvar/c4";
 
-import {
-  ShopApi,
-} from "../api/ShopApi.js";
+import { ShopApi } from "../api/ShopApi.js";
 
-import {
-  InventoryDatabase,
-} from "../database/InventoryDatabase.js";
-
+import { InventoryDatabase } from "../database/InventoryDatabase.js";
 
 @C4Component({
   container: "ShopApplication",
@@ -18,13 +10,10 @@ import {
 })
 export class PosUi {
   constructor(
-    private readonly api:
-      ShopApi,
+    private readonly api: ShopApi,
 
-    private readonly inventoryDatabase:
-      InventoryDatabase,
+    private readonly inventoryDatabase: InventoryDatabase,
   ) {}
-
 
   @C4Operation()
   async checkout(
@@ -32,23 +21,13 @@ export class PosUi {
     quantity: number,
     unitPrice: number,
   ): Promise<void> {
-    await this.api.checkout(
-      sku,
-      quantity,
-      unitPrice,
-    );
+    await this.api.checkout(sku, quantity, unitPrice);
   }
-
 
   @C4Operation()
-  async getStock(
-    sku: string,
-  ): Promise<number> {
-    return await this.api.getStock(
-      sku,
-    );
+  async getStock(sku: string): Promise<number> {
+    return await this.api.getStock(sku);
   }
-
 
   /**
    * Deliberate architecture violation.
@@ -57,11 +36,7 @@ export class PosUi {
    * Expected governance rule: ARCH-001
    */
   @C4Operation()
-  async quickStockLookup(
-    sku: string,
-  ): Promise<number> {
-    return await this.inventoryDatabase.getStock(
-      sku,
-    );
+  async quickStockLookup(sku: string): Promise<number> {
+    return await this.inventoryDatabase.getStock(sku);
   }
 }
