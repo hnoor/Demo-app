@@ -4,6 +4,10 @@ import {
 } from "@oselvar/c4";
 
 import {
+  InventoryDatabase,
+} from "../database/InventoryDatabase.js";
+
+import {
   InventoryService,
 } from "../inventory/InventoryService.js";
 
@@ -23,6 +27,9 @@ export class ShopApi {
 
     private readonly inventoryService:
       InventoryService,
+
+    private readonly inventoryDatabase:
+      InventoryDatabase,
   ) {}
 
 
@@ -50,6 +57,22 @@ export class ShopApi {
     sku: string,
   ): Promise<number> {
     return await this.inventoryService.getStock(
+      sku,
+    );
+  }
+
+
+  /**
+   * Deliberate architecture violation.
+   *
+   * API Layer -> Database
+   * Expected governance rule: ARCH-005
+   */
+  @C4Operation()
+  async fastStockCheck(
+    sku: string,
+  ): Promise<number> {
+    return await this.inventoryDatabase.getStock(
       sku,
     );
   }

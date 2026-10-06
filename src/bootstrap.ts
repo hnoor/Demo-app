@@ -64,13 +64,15 @@ export function createApplication() {
 
   const api =
     new ShopApi(
-      salesService,
-      inventoryService,
+        salesService,
+        inventoryService,
+        inventoryDatabase,
     );
 
   const ui =
     new PosUi(
-      api,
+        api,
+        inventoryDatabase,
     );
 
   return {

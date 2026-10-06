@@ -33,6 +33,7 @@ workspace {
       }
     }
 
+    componentShopapi -> componentInventorydatabase "getStock"
     componentShopapi -> componentInventoryservice "getStock"
     componentShopapi -> componentInventoryservice "reserveStock"
     componentShopapi -> componentSalesservice "recordSale"
@@ -42,6 +43,7 @@ workspace {
     componentInventoryservice -> componentInventoryrepository "updateStock"
     componentSalesrepository -> componentSalesdatabase "save"
     componentSalesservice -> componentSalesrepository "save"
+    componentPosui -> componentInventorydatabase "getStock"
     componentPosui -> componentShopapi "checkout"
     componentPosui -> componentShopapi "getStock"
 
@@ -73,6 +75,12 @@ workspace {
           componentShopapi -> componentInventoryservice "reserveStock"
           componentInventoryservice -> componentInventoryrepository "getStock"
           componentInventoryrepository -> componentInventorydatabase "getStock"
+        }
+      }
+      dynamic * {
+        title "supports direct database shortcuts" {
+          componentPosui -> componentInventorydatabase "getStock"
+          componentShopapi -> componentInventorydatabase "getStock"
         }
       }
       styles {
