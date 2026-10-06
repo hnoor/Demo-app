@@ -4,6 +4,9 @@ workspace {
       tags "POS System"
       containerShopapplication = container "ShopApplication" {
         tags "Application"
+        componentDailyreportingservice = component "DailyReportingService" {
+          tags "Service Layer"
+        }
         componentInventorydatabase = component "InventoryDatabase" {
           tags "Database"
           tags "Persistence Layer"
@@ -12,6 +15,9 @@ workspace {
           tags "Persistence Layer"
         }
         componentInventoryservice = component "InventoryService" {
+          tags "Service Layer"
+        }
+        componentLayeringprobeservice = component "LayeringProbeService" {
           tags "Service Layer"
         }
         componentPosui = component "PosUi" {
@@ -27,8 +33,15 @@ workspace {
         componentSalesservice = component "SalesService" {
           tags "Service Layer"
         }
+        componentSharedreportingdatabase = component "SharedReportingDatabase" {
+          tags "Database"
+          tags "Persistence Layer"
+        }
         componentShopapi = component "ShopApi" {
           tags "API Layer"
+        }
+        componentStockanalyticsservice = component "StockAnalyticsService" {
+          tags "Service Layer"
         }
       }
     }
@@ -44,6 +57,9 @@ workspace {
     componentSalesservice -> componentSalesrepository "save"
     componentPosui -> componentShopapi "checkout"
     componentPosui -> componentShopapi "getStock"
+    componentDailyreportingservice -> componentSharedreportingdatabase "saveSnapshot"
+    componentLayeringprobeservice -> componentShopapi "getStock"
+    componentStockanalyticsservice -> componentSharedreportingdatabase "saveSnapshot"
 
     views {
       dynamic * {
@@ -73,6 +89,20 @@ workspace {
           componentShopapi -> componentInventoryservice "reserveStock"
           componentInventoryservice -> componentInventoryrepository "getStock"
           componentInventoryrepository -> componentInventorydatabase "getStock"
+        }
+      }
+      dynamic * {
+        title "allows a service to call upward into the API layer" {
+          componentLayeringprobeservice -> componentShopapi "getStock"
+          componentShopapi -> componentInventoryservice "getStock"
+          componentInventoryservice -> componentInventoryrepository "getStock"
+          componentInventoryrepository -> componentInventorydatabase "getStock"
+        }
+      }
+      dynamic * {
+        title "allows multiple services to use the shared reporting database" {
+          componentDailyreportingservice -> componentSharedreportingdatabase "saveSnapshot"
+          componentStockanalyticsservice -> componentSharedreportingdatabase "saveSnapshot"
         }
       }
       styles {
