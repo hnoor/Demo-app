@@ -30,9 +30,19 @@ workspace {
         componentShopapi = component "ShopApi" {
           tags "API Layer"
         }
+        componentStockauditqueue = component "StockAuditQueue" {
+          tags "Messaging"
+        }
+        componentUnusedreportexporter = component "UnusedReportExporter" {
+          tags "Utility"
+        }
       }
     }
+    softwaresystemSupplierportal = softwareSystem "SupplierPortal" {
+      tags "External"
+    }
 
+    componentShopapi -> componentInventoryservice "auditStock"
     componentShopapi -> componentInventoryservice "getStock"
     componentShopapi -> componentInventoryservice "reserveStock"
     componentShopapi -> componentSalesservice "recordSale"
@@ -40,10 +50,14 @@ workspace {
     componentInventoryrepository -> componentInventorydatabase "updateStock"
     componentInventoryservice -> componentInventoryrepository "getStock"
     componentInventoryservice -> componentInventoryrepository "updateStock"
+    componentInventoryservice -> componentStockauditqueue "auditStock"
     componentSalesrepository -> componentSalesdatabase "save"
     componentSalesservice -> componentSalesrepository "save"
     componentPosui -> componentShopapi "checkout"
     componentPosui -> componentShopapi "getStock"
+    componentPosui -> componentShopapi "runStockAudit"
+    componentStockauditqueue -> componentInventoryrepository "getStock"
+    softwaresystemSupplierportal -> componentInventoryservice "getStock"
 
     views {
       dynamic * {
@@ -71,6 +85,22 @@ workspace {
         title "rejects a sale when stock is insufficient" {
           componentPosui -> componentShopapi "checkout"
           componentShopapi -> componentInventoryservice "reserveStock"
+          componentInventoryservice -> componentInventoryrepository "getStock"
+          componentInventoryrepository -> componentInventorydatabase "getStock"
+        }
+      }
+      dynamic * {
+        title "runs a deep stock audit path" {
+          componentPosui -> componentShopapi "runStockAudit"
+          componentShopapi -> componentInventoryservice "auditStock"
+          componentInventoryservice -> componentStockauditqueue "auditStock"
+          componentStockauditqueue -> componentInventoryrepository "getStock"
+          componentInventoryrepository -> componentInventorydatabase "getStock"
+        }
+      }
+      dynamic * {
+        title "allows the supplier portal to bypass the API" {
+          softwaresystemSupplierportal -> componentInventoryservice "getStock"
           componentInventoryservice -> componentInventoryrepository "getStock"
           componentInventoryrepository -> componentInventorydatabase "getStock"
         }
