@@ -100,5 +100,33 @@ describe(
         ).toBe(20);
       },
     );
+
+    it(
+      "demonstrates direct circular service coupling",
+      async () => {
+        const promotionalPrice =
+          await app.pricingService
+            .calculatePromotionalPrice(
+              "MILK-001",
+              100,
+            );
+
+        expect(
+          promotionalPrice,
+        ).toBe(90);
+
+
+        const previewPrice =
+          await app.promotionService
+            .previewPromotion(
+              "MILK-001",
+              100,
+            );
+
+        expect(
+          previewPrice,
+        ).toBe(90);
+      },
+    );
   },
 );

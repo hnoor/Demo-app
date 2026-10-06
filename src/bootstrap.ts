@@ -2,92 +2,67 @@
 // software system and container.
 import "./architecture/Model.js";
 
-import {
-  ShopApi,
-} from "./api/ShopApi.js";
+import { ShopApi } from "./api/ShopApi.js";
 
-import {
-  InventoryDatabase,
-} from "./database/InventoryDatabase.js";
+import { InventoryDatabase } from "./database/InventoryDatabase.js";
 
-import {
-  SalesDatabase,
-} from "./database/SalesDatabase.js";
+import { SalesDatabase } from "./database/SalesDatabase.js";
 
-import {
-  InventoryRepository,
-} from "./inventory/InventoryRepository.js";
+import { InventoryRepository } from "./inventory/InventoryRepository.js";
 
-import {
-  InventoryService,
-} from "./inventory/InventoryService.js";
+import { InventoryService } from "./inventory/InventoryService.js";
 
-import {
-  SalesRepository,
-} from "./sales/SalesRepository.js";
+import { SalesRepository } from "./sales/SalesRepository.js";
 
-import {
-  SalesService,
-} from "./sales/SalesService.js";
+import { SalesService } from "./sales/SalesService.js";
 
-import {
-  PosUi,
-} from "./ui/PosUi.js";
+import { PosUi } from "./ui/PosUi.js";
 
+import { PricingService } from "./pricing/PricingService.js";
+
+import { PromotionService } from "./pricing/PromotionService.js";
 
 export function createApplication() {
-  const inventoryDatabase =
-    new InventoryDatabase();
+  const inventoryDatabase = new InventoryDatabase();
 
-  const salesDatabase =
-    new SalesDatabase();
+  const salesDatabase = new SalesDatabase();
 
-  const inventoryRepository =
-    new InventoryRepository(
-      inventoryDatabase,
-    );
+  const inventoryRepository = new InventoryRepository(inventoryDatabase);
 
-  const salesRepository =
-    new SalesRepository(
-      salesDatabase,
-    );
+  const salesRepository = new SalesRepository(salesDatabase);
 
-  const inventoryService =
-    new InventoryService(
-      inventoryRepository,
-    );
+  const inventoryService = new InventoryService(inventoryRepository);
 
-  const salesService =
-    new SalesService(
-      salesRepository,
-    );
+  const salesService = new SalesService(salesRepository);
 
-  const api =
-    new ShopApi(
-      salesService,
-      inventoryService,
-    );
+  const api = new ShopApi(salesService, inventoryService);
 
-  const ui =
-    new PosUi(
-      api,
-    );
+  const ui = new PosUi(api);
+
+  const pricingService = new PricingService();
+
+  const promotionService = new PromotionService();
+
+  pricingService.connectPromotionService(promotionService);
+
+  promotionService.connectPricingService(pricingService);
 
   return {
-    ui,
-    api,
+  ui,
+  api,
 
-    salesService,
-    inventoryService,
+  salesService,
+  inventoryService,
 
-    salesRepository,
-    inventoryRepository,
+  salesRepository,
+  inventoryRepository,
 
-    salesDatabase,
-    inventoryDatabase,
-  };
+  salesDatabase,
+  inventoryDatabase,
+
+  pricingService,
+  promotionService,
+};
 }
 
-
-export type DemoApplication =
-  ReturnType<typeof createApplication>;
+export type DemoApplication = ReturnType<typeof createApplication>;

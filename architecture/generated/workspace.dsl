@@ -17,6 +17,12 @@ workspace {
         componentPosui = component "PosUi" {
           tags "UI Layer"
         }
+        componentPricingservice = component "PricingService" {
+          tags "Service Layer"
+        }
+        componentPromotionservice = component "PromotionService" {
+          tags "Service Layer"
+        }
         componentSalesdatabase = component "SalesDatabase" {
           tags "Database"
           tags "Persistence Layer"
@@ -44,6 +50,8 @@ workspace {
     componentSalesservice -> componentSalesrepository "save"
     componentPosui -> componentShopapi "checkout"
     componentPosui -> componentShopapi "getStock"
+    componentPricingservice -> componentPromotionservice "applyPromotion"
+    componentPromotionservice -> componentPricingservice "lookupBasePrice"
 
     views {
       dynamic * {
@@ -73,6 +81,12 @@ workspace {
           componentShopapi -> componentInventoryservice "reserveStock"
           componentInventoryservice -> componentInventoryrepository "getStock"
           componentInventoryrepository -> componentInventorydatabase "getStock"
+        }
+      }
+      dynamic * {
+        title "demonstrates direct circular service coupling" {
+          componentPricingservice -> componentPromotionservice "applyPromotion"
+          componentPromotionservice -> componentPricingservice "lookupBasePrice"
         }
       }
       styles {
