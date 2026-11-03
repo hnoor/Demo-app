@@ -116,6 +116,239 @@ jobs:
           python -m json.tool \
             architecture/generated/governance-report.json
 
+      - name: Add governance result to job summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report_path = Path(
+              "architecture/generated/governance-report.json"
+          )
+
+          summary_path = Path(
+              os.environ["GITHUB_STEP_SUMMARY"]
+          )
+
+
+          def safe_markdown(value):
+              if value is None:
+                  return ""
+
+              return (
+                  str(value)
+                  .replace("|", r"\|")
+                  .replace("\n", " ")
+              )
+
+
+          with summary_path.open(
+              "a",
+              encoding="utf-8",
+          ) as summary:
+
+              summary.write(
+                  "# Architecture Governance Result\n\n"
+              )
+
+              if not report_path.exists():
+                  summary.write(
+                      "❌ Governance report was not generated.\n"
+                  )
+                  raise SystemExit(0)
+
+              with report_path.open(
+                  encoding="utf-8",
+              ) as report_file:
+                  report = json.load(
+                      report_file
+                  )
+
+              status = report.get(
+                  "status",
+                  "UNKNOWN",
+              )
+
+              compliant = report.get(
+                  "compliant",
+                  False,
+              )
+
+              architecture_file = report.get(
+                  "architecture_file",
+                  "unknown",
+              )
+
+              schema_version = report.get(
+                  "schema_version",
+                  "unknown",
+              )
+
+              result_icon = (
+                  "✅"
+                  if compliant
+                  else "❌"
+              )
+
+              summary_data = report.get(
+                  "summary",
+                  {},
+              )
+
+              # ---------------------------------------------
+              # Overall result
+              # ---------------------------------------------
+
+              summary.write(
+                  f"## {result_icon} Overall Status: {status}\n\n"
+              )
+
+              summary.write(
+                  f"- **Architecture:** "
+                  f"`{safe_markdown(architecture_file)}`\n"
+              )
+
+              summary.write(
+                  f"- **Schema Version:** "
+                  f"`{safe_markdown(schema_version)}`\n"
+              )
+
+              summary.write(
+                  f"- **Compliant:** "
+                  f"`{compliant}`\n"
+              )
+
+              summary.write(
+                  f"- **Rules Evaluated:** "
+                  f"{summary_data.get('rules_evaluated', 0)}\n"
+              )
+
+              summary.write(
+                  f"- **Rules Passed:** "
+                  f"{summary_data.get('rules_passed', 0)}\n"
+              )
+
+              summary.write(
+                  f"- **Rules Failed:** "
+                  f"{summary_data.get('rules_failed', 0)}\n"
+              )
+
+              summary.write(
+                  f"- **Violations:** "
+                  f"{summary_data.get('violation_count', 0)}\n\n"
+              )
+
+              # ---------------------------------------------
+              # Rule table
+              # ---------------------------------------------
+
+              summary.write(
+                  "## Rule Results\n\n"
+              )
+
+              summary.write(
+                  "| Rule | Status | Severity | Violations |\n"
+              )
+
+              summary.write(
+                  "|---|---|---|---:|\n"
+              )
+
+              for result in report.get(
+                  "rule_results",
+                  [],
+              ):
+                  rule_status = result.get(
+                      "status",
+                      "UNKNOWN",
+                  )
+
+                  icon = (
+                      "✅"
+                      if rule_status == "PASS"
+                      else "❌"
+                  )
+
+                  summary.write(
+                      f"| `{safe_markdown(result.get('rule_id'))}` "
+                      f"| {icon} {safe_markdown(rule_status)} "
+                      f"| {safe_markdown(result.get('severity'))} "
+                      f"| {result.get('violation_count', 0)} |\n"
+                  )
+
+              # ---------------------------------------------
+              # Violation details
+              # ---------------------------------------------
+
+              failed_results = [
+                  result
+                  for result in report.get(
+                      "rule_results",
+                      [],
+                  )
+                  if result.get("status") == "FAIL"
+              ]
+
+              if failed_results:
+                  summary.write(
+                      "\n## Detected Violations\n"
+                  )
+
+              for result in failed_results:
+
+                  summary.write(
+                      f"\n### ❌ "
+                      f"{safe_markdown(result.get('rule_id'))}\n\n"
+                  )
+
+                  for violation in result.get(
+                      "violations",
+                      [],
+                  ):
+                      source = (
+                          violation.get(
+                              "source",
+                              {},
+                          ).get(
+                              "name",
+                              "unknown",
+                          )
+                      )
+
+                      target = (
+                          violation.get(
+                              "target",
+                              {},
+                          ).get(
+                              "name",
+                              "unknown",
+                          )
+                      )
+
+                      message = violation.get(
+                          "message",
+                          "",
+                      )
+
+                      summary.write(
+                          f"- **{safe_markdown(source)} "
+                          f"→ {safe_markdown(target)}** — "
+                          f"{safe_markdown(message)}\n"
+                      )
+
+              summary.write("\n---\n")
+
+              if compliant:
+                  summary.write(
+                      "\n✅ **Architecture governance gate passed.**\n"
+                  )
+              else:
+                  summary.write(
+                      "\n❌ **Architecture governance gate failed.**\n"
+                  )
+          PY
       # -------------------------------------------------------
       # Store evidence before enforcing the result
       # -------------------------------------------------------
