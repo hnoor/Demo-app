@@ -1,0 +1,180 @@
+name: Architecture Governance
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  architecture-governance:
+    name: Architecture Governance Gate
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    steps:
+      # -------------------------------------------------------
+      # Demo application
+      # -------------------------------------------------------
+
+      - name: Checkout demo application
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install application dependencies
+        run: npm ci
+
+      - name: Type-check application
+        run: npm run typecheck
+
+      - name: Run application tests and generate architecture
+        run: npm test
+
+      - name: Verify generated architecture exists
+        run: |
+          test -f architecture/generated/workspace.dsl
+          echo "Generated architecture:"
+          head -n 30 architecture/generated/workspace.dsl
+
+      # -------------------------------------------------------
+      # Architecture governance platform
+      # -------------------------------------------------------
+
+      - name: Checkout architecture governance platform
+        uses: actions/checkout@v4
+        with:
+          repository: hnoor/architecture-governance
+          ref: main
+          path: architecture-governance
+          token: ${{ secrets.ARCH_GOV_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install governance dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r architecture-governance/requirements.txt
+
+      - name: Run governance platform tests
+        run: |
+          cd architecture-governance
+          python -m pytest -v
+
+      # -------------------------------------------------------
+      # Start governance API
+      # -------------------------------------------------------
+
+      - name: Start governance API
+        run: |
+          python -m uvicorn app.main:app \
+            --app-dir architecture-governance/backend \
+            --host 127.0.0.1 \
+            --port 8000 \
+            > governance-api.log 2>&1 &
+
+      - name: Wait for governance API
+        run: |
+          for i in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8000/health; then
+              echo ""
+              echo "Governance API is ready."
+              exit 0
+            fi
+
+            sleep 1
+          done
+
+          echo "Governance API failed to start."
+          cat governance-api.log
+          exit 1
+
+      # -------------------------------------------------------
+      # Perform architecture governance
+      # -------------------------------------------------------
+
+      - name: Validate generated architecture
+        run: |
+          curl \
+            --fail-with-body \
+            --request POST \
+            --form "file=@architecture/generated/workspace.dsl" \
+            http://127.0.0.1:8000/api/governance/validate-file \
+            --output architecture/generated/governance-report.json
+
+      - name: Display governance result
+        run: |
+          python -m json.tool \
+            architecture/generated/governance-report.json
+
+      # -------------------------------------------------------
+      # Store evidence before enforcing the result
+      # -------------------------------------------------------
+
+      - name: Upload governance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-governance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            architecture/generated/workspace.dsl
+            architecture/generated/governance-report.json
+            governance-api.log
+          if-no-files-found: warn
+
+      # -------------------------------------------------------
+      # Governance gate
+      # -------------------------------------------------------
+
+      - name: Enforce governance result
+        run: |
+          python - <<'PY'
+          import json
+          import sys
+
+          report_path = "architecture/generated/governance-report.json"
+
+          with open(report_path, encoding="utf-8") as file:
+              report = json.load(file)
+
+          status = report.get("status")
+          compliant = report.get("compliant")
+          summary = report.get("summary", {})
+
+          print()
+          print("Architecture Governance Result")
+          print("--------------------------------")
+          print(f"Status:           {status}")
+          print(f"Compliant:        {compliant}")
+          print(f"Rules evaluated:  {summary.get('rules_evaluated')}")
+          print(f"Rules passed:     {summary.get('rules_passed')}")
+          print(f"Rules failed:     {summary.get('rules_failed')}")
+          print(f"Violations:       {summary.get('violation_count')}")
+          print()
+
+          if compliant is not True:
+              print("Architecture governance gate FAILED.")
+
+              print()
+              print("Failed rules:")
+
+              for result in report.get("rule_results", []):
+                  if result.get("status") == "FAIL":
+                      print(
+                          f"  - {result.get('rule_id')}: "
+                          f"{result.get('violation_count')} violation(s)"
+                      )
+
+              sys.exit(1)
+
+          print("Architecture governance gate PASSED.")
+          PY
