@@ -115,7 +115,8 @@ jobs:
         run: |
           python -m json.tool \
             architecture/generated/governance-report.json
-            - name: Add governance result to job summary
+
+      - name: Add governance result to job summary
         if: always()
         run: |
           python - <<'PY'
