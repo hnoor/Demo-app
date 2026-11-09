@@ -20,10 +20,10 @@ jobs:
       # -------------------------------------------------------
 
       - name: Checkout demo application
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: "npm"
@@ -48,15 +48,16 @@ jobs:
       # -------------------------------------------------------
 
       - name: Checkout architecture governance platform
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: hnoor/architecture-governance
           ref: main
           path: architecture-governance
           token: ${{ secrets.ARCH_GOV_TOKEN }}
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.14"
 
@@ -110,257 +111,326 @@ jobs:
             --form "file=@architecture/generated/workspace.dsl" \
             http://127.0.0.1:8000/api/governance/validate-file \
             --output architecture/generated/governance-report.json
-
+      # -------------------------------------------------------
+      # Display governance result
+      # -------------------------------------------------------
       - name: Display governance result
         run: |
           python -m json.tool \
             architecture/generated/governance-report.json
 
-      - name: Add governance result to job summary
-        if: always()
+      # -------------------------------------------------------
+      # Generate optional AI remediation advice
+      # -------------------------------------------------------
+
+      - name: Generate AI remediation advice
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          PYTHONPATH: architecture-governance/backend
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'disabled' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+        run: |
+          if [ ! -f architecture/generated/governance-report.json ]; then
+            echo "No deterministic report available for AI explanation."
+            exit 0
+          fi
+
+          python -m app.ai.cli \
+            --report architecture/generated/governance-report.json \
+            --dsl architecture/generated/workspace.dsl \
+            --output-json architecture/generated/ai-recommendations.json \
+            --output-md architecture/generated/ai-recommendations.md
+
+      # -------------------------------------------------------
+      # Summarise governance and advisory recommendations
+      # -------------------------------------------------------
+      - name: Publish architecture governance job summary
+        if: ${{ !cancelled() }}
         run: |
           python - <<'PY'
+          import hashlib
+          import html
           import json
           import os
+          import re
+          from collections import Counter
           from pathlib import Path
 
-          report_path = Path(
-              "architecture/generated/governance-report.json"
-          )
+          root = Path("architecture/generated")
+          report_file = root / "governance-report.json"
+          advice_file = root / "ai-recommendations.json"
+          summary_file = Path(os.environ["GITHUB_STEP_SUMMARY"])
 
-          summary_path = Path(
-              os.environ["GITHUB_STEP_SUMMARY"]
-          )
+          RULE_LABELS = {
+              "ARCH-001": "Direct UI to Database",
+              "ARCH-002": "Circular Dependency",
+              "ARCH-003": "Maximum Outgoing Dependencies",
+              "ARCH-004": "Layering Violation",
+              "ARCH-005": "Direct API to Database",
+              "ARCH-006": "Orphan Component",
+              "ARCH-007": "External Boundary Violation",
+              "ARCH-008": "Maximum Dependency Depth",
+              "ARCH-009": "Shared Database",
+              "ARCH-010": "Direct Service-to-Service Dependency",
+          }
 
+          def safe(value, limit=2000):
+              """Escape untrusted architecture names and AI text for GitHub Markdown."""
+              clean = " ".join(str(value if value is not None else "").split())[:limit]
+              clean = html.escape(clean, quote=False)
+              return re.sub(r"([\\`*_{}\[\]()#+!|>])", r"\\\1", clean)
 
-          def safe_markdown(value):
-              if value is None:
-                  return ""
+          def rule_title(rule):
+              for key in ("name", "rule_name", "title"):
+                  if isinstance(rule.get(key), str) and rule[key].strip():
+                      return rule[key]
+              violations = rule.get("violations", [])
+              if isinstance(violations, list):
+                  for violation in violations:
+                      if isinstance(violation, dict):
+                          title = violation.get("name")
+                          if isinstance(title, str) and title.strip():
+                              return title
+              return RULE_LABELS.get(rule.get("rule_id"), "Architecture Rule")
 
-              return (
-                  str(value)
-                  .replace("|", r"\|")
-                  .replace("\n", " ")
-              )
+          lines = ["# Architecture Governance Report", ""]
 
-
-          with summary_path.open(
-              "a",
-              encoding="utf-8",
-          ) as summary:
-
-              summary.write(
-                  "# Architecture Governance Result\n\n"
-              )
-
-              if not report_path.exists():
-                  summary.write(
-                      "❌ Governance report was not generated.\n"
-                  )
-                  raise SystemExit(0)
-
-              with report_path.open(
-                  encoding="utf-8",
-              ) as report_file:
-                  report = json.load(
-                      report_file
-                  )
-
-              status = report.get(
-                  "status",
-                  "UNKNOWN",
-              )
-
-              compliant = report.get(
-                  "compliant",
-                  False,
-              )
-
-              architecture_file = report.get(
-                  "architecture_file",
-                  "unknown",
-              )
-
-              schema_version = report.get(
-                  "schema_version",
-                  "unknown",
-              )
-
-              result_icon = (
-                  "✅"
-                  if compliant
-                  else "❌"
-              )
-
-              summary_data = report.get(
-                  "summary",
-                  {},
-              )
-
-              # ---------------------------------------------
-              # Overall result
-              # ---------------------------------------------
-
-              summary.write(
-                  f"## {result_icon} Overall Status: {status}\n\n"
-              )
-
-              summary.write(
-                  f"- **Architecture:** "
-                  f"`{safe_markdown(architecture_file)}`\n"
-              )
-
-              summary.write(
-                  f"- **Schema Version:** "
-                  f"`{safe_markdown(schema_version)}`\n"
-              )
-
-              summary.write(
-                  f"- **Compliant:** "
-                  f"`{compliant}`\n"
-              )
-
-              summary.write(
-                  f"- **Rules Evaluated:** "
-                  f"{summary_data.get('rules_evaluated', 0)}\n"
-              )
-
-              summary.write(
-                  f"- **Rules Passed:** "
-                  f"{summary_data.get('rules_passed', 0)}\n"
-              )
-
-              summary.write(
-                  f"- **Rules Failed:** "
-                  f"{summary_data.get('rules_failed', 0)}\n"
-              )
-
-              summary.write(
-                  f"- **Violations:** "
-                  f"{summary_data.get('violation_count', 0)}\n\n"
-              )
-
-              # ---------------------------------------------
-              # Rule table
-              # ---------------------------------------------
-
-              summary.write(
-                  "## Rule Results\n\n"
-              )
-
-              summary.write(
-                  "| Rule | Status | Severity | Violations |\n"
-              )
-
-              summary.write(
-                  "|---|---|---|---:|\n"
-              )
-
-              for result in report.get(
-                  "rule_results",
-                  [],
-              ):
-                  rule_status = result.get(
-                      "status",
-                      "UNKNOWN",
-                  )
-
-                  icon = (
-                      "✅"
-                      if rule_status == "PASS"
-                      else "❌"
-                  )
-
-                  summary.write(
-                      f"| `{safe_markdown(result.get('rule_id'))}` "
-                      f"| {icon} {safe_markdown(rule_status)} "
-                      f"| {safe_markdown(result.get('severity'))} "
-                      f"| {result.get('violation_count', 0)} |\n"
-                  )
-
-              # ---------------------------------------------
-              # Violation details
-              # ---------------------------------------------
-
-              failed_results = [
-                  result
-                  for result in report.get(
-                      "rule_results",
-                      [],
-                  )
-                  if result.get("status") == "FAIL"
+          if not report_file.exists():
+              lines += [
+                  "### ❌ Governance report unavailable",
+                  "",
+                  "The validation step did not produce a governance report. "
+                  "Inspect the workflow logs; missing evidence is not a passing result.",
+                  "",
               ]
+          else:
+              try:
+                  report = json.loads(report_file.read_text(encoding="utf-8"))
+                  if not isinstance(report, dict):
+                      raise ValueError("Report root must be an object")
+                  results = report.get("rule_results")
+                  if not isinstance(results, list):
+                      raise ValueError("rule_results must be a list")
+                  counts = report.get("summary", {})
+                  if not isinstance(counts, dict):
+                      raise ValueError("summary must be an object")
 
-              if failed_results:
-                  summary.write(
-                      "\n## Detected Violations\n"
+                  failures = [r for r in results if isinstance(r, dict) and r.get("status") == "FAIL"]
+                  claimed_pass = report.get("compliant") is True and report.get("status") == "PASS"
+                  consistent_pass = (
+                      claimed_pass
+                      and not failures
+                      and counts.get("rules_failed") == 0
+                      and counts.get("violation_count") == 0
+                      and counts.get("rules_evaluated") == len(results)
+                      and counts.get("rules_passed") == len(results)
+                      and bool(results)
+                      and all(isinstance(r, dict) and r.get("status") == "PASS" for r in results)
                   )
+                  compliant = consistent_pass
+                  inconsistent = claimed_pass and not consistent_pass
+                  icon = "⚠️" if inconsistent else ("🟢" if compliant else "🔴")
+                  status_text = "INVALID REPORT" if inconsistent else ("PASS" if compliant else "FAIL")
 
-              for result in failed_results:
+                  lines[0] = f"# Architecture Governance Report   {icon} {status_text}"
+                  lines += [
+                      f"| **{safe(counts.get('rules_evaluated', '—'))}** "
+                      f"| **{safe(counts.get('rules_passed', '—'))}** "
+                      f"| **{safe(counts.get('rules_failed', '—'))}** |",
+                      "|:---:|:---:|:---:|",
+                      "| Rules evaluated | Passed | Failed |",
+                      "",
+                      f"**Violations:** {safe(counts.get('violation_count', '—'))}  ·  "
+                      f"**Architecture:** `{safe(report.get('architecture_file', 'workspace.dsl'))}`  ·  "
+                      f"**Report:** v{safe(report.get('schema_version', '?'))}",
+                      "",
+                  ]
 
-                  summary.write(
-                      f"\n### ❌ "
-                      f"{safe_markdown(result.get('rule_id'))}\n\n"
-                  )
-
-                  for violation in result.get(
-                      "violations",
-                      [],
-                  ):
-                      source = (
-                          violation.get(
-                              "source",
-                              {},
-                          ).get(
-                              "name",
-                              "unknown",
-                          )
-                      )
-
-                      target = (
-                          violation.get(
-                              "target",
-                              {},
-                          ).get(
-                              "name",
-                              "unknown",
-                          )
-                      )
-
-                      message = violation.get(
-                          "message",
+                  if failures:
+                      lines += [
+                          "## Failed governance rules",
                           "",
+                          "| Rule | Name | Result |",
+                          "|---|---|---|",
+                      ]
+                      for rule in failures:
+                          lines.append(
+                              f"| `{safe(rule.get('rule_id', 'UNKNOWN'))}` "
+                              f"| {safe(rule_title(rule))} "
+                              f"| ❌ FAIL ({safe(rule.get('violation_count', '?'))}) |"
+                          )
+                      lines.append("")
+                  elif compliant:
+                      lines += ["✅ **No failing governance rules detected.**", ""]
+                  else:
+                      lines += [
+                          "⚠️ **Inconsistent report:** governance failed but no failed rules were listed.",
+                          "",
+                      ]
+
+                  lines += [
+                      "---",
+                      "",
+                      "## ✨ AI-assisted remediation",
+                      "",
+                      "> Recommendations are advisory, may require developer review, "
+                      "and cannot change deterministic compliance or CI status.",
+                      "",
+                  ]
+
+                  if compliant:
+                      lines += ["No remediation required: architecture is compliant.", ""]
+                  elif not advice_file.exists():
+                      lines += [
+                          "**AI status:** Unavailable.",
+                          "",
+                          "AI recommendations were not generated. "
+                          "The deterministic governance failure remains in effect.",
+                          "",
+                      ]
+                  else:
+                      try:
+                          advice = json.loads(advice_file.read_text(encoding="utf-8"))
+                          if not isinstance(advice, dict):
+                              raise ValueError("AI result must be an object")
+
+                          # Do not attach stale recommendations to a different report.
+                          digest = hashlib.sha256(
+                              json.dumps(report, sort_keys=True, separators=(",", ":"),
+                                         ensure_ascii=False).encode("utf-8")
+                          ).hexdigest()
+                          if advice.get("governance_report_sha256") != digest:
+                              raise ValueError("AI result does not match this governance report")
+
+                          if advice.get("status") == "generated":
+                              recommendations = advice.get("recommendations", [])
+                              if not isinstance(recommendations, list):
+                                  raise ValueError("AI recommendations must be an array")
+                              lines += [
+                                  f"**Provider:** {safe(advice.get('provider', 'unknown'))}  ·  "
+                                  f"**Model:** {safe(advice.get('model', 'unknown'))}",
+                                  "",
+                              ]
+                              per_rule = Counter(
+                                  r.get("rule_id") for r in recommendations
+                                  if isinstance(r, dict)
+                              )
+                              failed_by_id = {
+                                  r.get("rule_id"): r for r in failures
+                              }
+                              for rec in recommendations:
+                                  if not isinstance(rec, dict):
+                                      continue
+                                  rid = rec.get("rule_id", "UNKNOWN")
+                                  if rid not in failed_by_id:
+                                      continue
+                                  rule_name = rule_title(failed_by_id[rid])
+                                  index = rec.get("violation_index", 0)
+                                  suffix = (
+                                      f" — Violation {index + 1}"
+                                      if isinstance(index, int) and per_rule[rid] > 1
+                                      else ""
+                                  )
+                                  lines += [
+                                      f"### {safe(rid)} — {safe(rule_name)}{suffix}",
+                                      "",
+                                      safe(rec.get("explanation", "No explanation supplied.")),
+                                      "",
+                                      "**Suggested correction:**",
+                                      "",
+                                  ]
+                                  suggestions = rec.get("suggested_changes", [])
+                                  if isinstance(suggestions, list):
+                                      for change in suggestions:
+                                          lines.append(f"- {safe(change)}")
+                                  lines += [
+                                      "",
+                                      f"**Rationale:** {safe(rec.get('rationale', ''))}",
+                                      "",
+                                  ]
+                              if advice.get("note"):
+                                  lines += [f"*{safe(advice['note'])}*", ""]
+                          else:
+                              lines += [
+                                  f"**AI status:** {safe(advice.get('status', 'unavailable'))}.",
+                                  "",
+                                  safe(advice.get(
+                                      "note", "AI recommendations are not available."
+                                  )),
+                                  "",
+                              ]
+                      except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+                          lines += [
+                              "**AI status:** Unavailable.",
+                              "",
+                              f"AI artifact could not be verified ({safe(type(error).__name__)}). "
+                              "The original governance decision remains authoritative.",
+                              "",
+                          ]
+
+                  lines += [
+                      "---",
+                      "",
+                      "## 📎 Governance evidence",
+                      "",
+                      "Files: `workspace.dsl` · `governance-report.json` · "
+                      "`ai-recommendations.json` · `ai-recommendations.md` · `governance-api.log` "
+                      "(when generated).",
+                      "",
+                  ]
+                  server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+                  repo = os.environ.get("GITHUB_REPOSITORY")
+                  run = os.environ.get("GITHUB_RUN_ID")
+                  attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
+                  if repo and run:
+                      lines.append(
+                          f"[View/download run artifacts]"
+                          f"({server}/{repo}/actions/runs/{run})"
                       )
-
-                      summary.write(
-                          f"- **{safe_markdown(source)} "
-                          f"→ {safe_markdown(target)}** — "
-                          f"{safe_markdown(message)}\n"
+                      lines.append("")
+                      lines.append(
+                          f"**Artifact name:** "
+                          f"`architecture-governance-{safe(run)}-{safe(attempt)}`"
                       )
+                      lines.append("")
 
-              summary.write("\n---\n")
+                  lines.append(
+                      "**Final decision:** ✅ Governance gate passed."
+                      if compliant else
+                      "**Final decision:** ❌ Governance gate failed."
+                  )
+                  lines.append("")
+              except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+                  lines += [
+                      "### ❌ Governance report unreadable",
+                      "",
+                      f"The report could not be rendered ({safe(type(error).__name__)}). "
+                      "Inspect the workflow logs; validation cannot be treated as passing.",
+                      "",
+                  ]
 
-              if compliant:
-                  summary.write(
-                      "\n✅ **Architecture governance gate passed.**\n"
-                  )
-              else:
-                  summary.write(
-                      "\n❌ **Architecture governance gate failed.**\n"
-                  )
+          with summary_file.open("a", encoding="utf-8") as stream:
+              stream.write("\n".join(lines) + "\n")
+          print("Governance job summary published.")
           PY
       # -------------------------------------------------------
       # Store evidence before enforcing the result
       # -------------------------------------------------------
 
       - name: Upload governance evidence
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
         with:
           name: architecture-governance-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             architecture/generated/workspace.dsl
             architecture/generated/governance-report.json
+            architecture/generated/ai-recommendations.json
+            architecture/generated/ai-recommendations.md
             governance-api.log
           if-no-files-found: warn
 
@@ -369,44 +439,88 @@ jobs:
       # -------------------------------------------------------
 
       - name: Enforce governance result
+        if: ${{ !cancelled() }}
         run: |
           python - <<'PY'
           import json
           import sys
+          from pathlib import Path
 
-          report_path = "architecture/generated/governance-report.json"
+          report_path = Path("architecture/generated/governance-report.json")
+          try:
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+          except (OSError, ValueError) as exc:
+              print(f"Governance gate FAILED: missing/invalid report ({type(exc).__name__}).")
+              sys.exit(1)
 
-          with open(report_path, encoding="utf-8") as file:
-              report = json.load(file)
+          if not isinstance(report, dict):
+              print("Governance gate FAILED: report is not an object.")
+              sys.exit(1)
 
+          summary = report.get("summary", {})
+          rules = report.get("rule_results", [])
           status = report.get("status")
           compliant = report.get("compliant")
-          summary = report.get("summary", {})
 
           print()
           print("Architecture Governance Result")
           print("--------------------------------")
           print(f"Status:           {status}")
           print(f"Compliant:        {compliant}")
-          print(f"Rules evaluated:  {summary.get('rules_evaluated')}")
-          print(f"Rules passed:     {summary.get('rules_passed')}")
-          print(f"Rules failed:     {summary.get('rules_failed')}")
-          print(f"Violations:       {summary.get('violation_count')}")
+          if isinstance(summary, dict):
+              for title, key in (
+                  ("Rules evaluated", "rules_evaluated"),
+                  ("Rules passed", "rules_passed"),
+                  ("Rules failed", "rules_failed"),
+                  ("Violations", "violation_count"),
+              ):
+                  print(f"{title + ':':18}{summary.get(key)}")
           print()
 
-          if compliant is not True:
-              print("Architecture governance gate FAILED.")
+          valid = (
+              report.get("schema_version") == "1.0"
+              and status in {"PASS", "FAIL"}
+              and type(compliant) is bool
+              and compliant == (status == "PASS")
+              and isinstance(summary, dict)
+              and isinstance(rules, list)
+              and bool(rules)
+          )
 
-              print()
-              print("Failed rules:")
+          if valid:
+              valid = all(
+                  isinstance(rule, dict)
+                  and rule.get("status") in {"PASS", "FAIL"}
+                  and type(rule.get("violation_count")) is int
+                  and isinstance(rule.get("violations"), list)
+                  and rule["violation_count"] == len(rule["violations"])
+                  for rule in rules
+              )
 
-              for result in report.get("rule_results", []):
-                  if result.get("status") == "FAIL":
-                      print(
-                          f"  - {result.get('rule_id')}: "
-                          f"{result.get('violation_count')} violation(s)"
-                      )
+          if valid:
+              failures = [rule for rule in rules if rule["status"] == "FAIL"]
+              passed = len(rules) - len(failures)
+              total_violations = sum(rule["violation_count"] for rule in rules)
+              valid = (
+                  summary.get("rules_evaluated") == len(rules)
+                  and summary.get("rules_passed") == passed
+                  and summary.get("rules_failed") == len(failures)
+                  and summary.get("violation_count") == total_violations
+                  and all(r["violation_count"] > 0 for r in failures)
+                  and all(r["violation_count"] == 0 for r in rules if r["status"] == "PASS")
+                  and (bool(failures) == (status == "FAIL"))
+              )
+          else:
+              failures = []
 
+          if not valid:
+              print("Governance gate FAILED: report structure/counts are inconsistent.")
+              sys.exit(1)
+
+          if status == "FAIL":
+              print("Governance gate FAILED. Violated rules:")
+              for rule in failures:
+                  print(f"  - {rule.get('rule_id')}: {rule['violation_count']} violation(s)")
               sys.exit(1)
 
           print("Architecture governance gate PASSED.")
