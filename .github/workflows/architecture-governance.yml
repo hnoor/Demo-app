@@ -72,45 +72,15 @@ jobs:
           python -m pytest -v
 
       # -------------------------------------------------------
-      # Start governance API
-      # -------------------------------------------------------
-
-      - name: Start governance API
-        run: |
-          python -m uvicorn app.main:app \
-            --app-dir architecture-governance/backend \
-            --host 127.0.0.1 \
-            --port 8000 \
-            > governance-api.log 2>&1 &
-
-      - name: Wait for governance API
-        run: |
-          for i in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:8000/health; then
-              echo ""
-              echo "Governance API is ready."
-              exit 0
-            fi
-
-            sleep 1
-          done
-
-          echo "Governance API failed to start."
-          cat governance-api.log
-          exit 1
-
-      # -------------------------------------------------------
       # Perform architecture governance
       # -------------------------------------------------------
 
       - name: Validate generated architecture
         run: |
-          curl \
-            --fail-with-body \
-            --request POST \
-            --form "file=@architecture/generated/workspace.dsl" \
-            http://127.0.0.1:8000/api/governance/validate-file \
-            --output architecture/generated/governance-report.json
+          PYTHONPATH=architecture-governance/backend \
+            python -m app.cli validate \
+            architecture/generated/workspace.dsl \
+            > architecture/generated/governance-report.json
       # -------------------------------------------------------
       # Display governance result
       # -------------------------------------------------------
@@ -431,7 +401,6 @@ jobs:
             architecture/generated/governance-report.json
             architecture/generated/ai-recommendations.json
             architecture/generated/ai-recommendations.md
-            governance-api.log
           if-no-files-found: warn
 
       # -------------------------------------------------------
