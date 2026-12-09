@@ -15,9 +15,6 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      # -------------------------------------------------------
-      # Demo application
-      # -------------------------------------------------------
 
       - name: Checkout demo application
         uses: actions/checkout@v5
@@ -43,9 +40,6 @@ jobs:
           echo "Generated architecture:"
           head -n 30 architecture/generated/workspace.dsl
 
-      # -------------------------------------------------------
-      # Architecture governance platform
-      # -------------------------------------------------------
 
       - name: Checkout architecture governance platform
         uses: actions/checkout@v5
@@ -71,9 +65,6 @@ jobs:
           cd architecture-governance
           python -m pytest -v
 
-      # -------------------------------------------------------
-      # Perform architecture governance
-      # -------------------------------------------------------
 
       - name: Validate generated architecture
         run: |
@@ -81,17 +72,11 @@ jobs:
             python -m app.cli validate \
             architecture/generated/workspace.dsl \
             > architecture/generated/governance-report.json
-      # -------------------------------------------------------
-      # Display governance result
-      # -------------------------------------------------------
       - name: Display governance result
         run: |
           python -m json.tool \
             architecture/generated/governance-report.json
 
-      # -------------------------------------------------------
-      # Generate optional AI remediation advice
-      # -------------------------------------------------------
 
       - name: Generate AI remediation advice
         if: ${{ !cancelled() }}
@@ -115,9 +100,6 @@ jobs:
             --output-json architecture/generated/ai-recommendations.json \
             --output-md architecture/generated/ai-recommendations.md
 
-      # -------------------------------------------------------
-      # Summarise governance and advisory recommendations
-      # -------------------------------------------------------
       - name: Publish architecture governance job summary
         if: ${{ !cancelled() }}
         run: |
@@ -148,18 +130,22 @@ jobs:
               "ARCH-010": "Direct Service-to-Service Dependency",
           }
 
+          # Normalize, truncate, and escape a value so it can be displayed as Markdown text.
           def safe(value, limit=2000):
               """Escape untrusted architecture names and AI text for GitHub Markdown."""
               clean = " ".join(str(value if value is not None else "").split())[:limit]
               clean = html.escape(clean, quote=False)
               return re.sub(r"([\\`*_{}\[\]()#+!|>])", r"\\\1", clean)
 
+          # Choose a display title from rule metadata, violation names, or the fallback labels.
           def rule_title(rule):
+              # Prefer the first nonblank title in the supported rule fields.
               for key in ("name", "rule_name", "title"):
                   if isinstance(rule.get(key), str) and rule[key].strip():
                       return rule[key]
               violations = rule.get("violations", [])
               if isinstance(violations, list):
+                  # Look for a violation name when the rule has no title of its own.
                   for violation in violations:
                       if isinstance(violation, dict):
                           title = violation.get("name")
@@ -189,6 +175,7 @@ jobs:
                   if not isinstance(counts, dict):
                       raise ValueError("summary must be an object")
 
+                  # Select failed rules for the summary and remediation sections.
                   failures = [r for r in results if isinstance(r, dict) and r.get("status") == "FAIL"]
                   claimed_pass = report.get("compliant") is True and report.get("status") == "PASS"
                   consistent_pass = (
@@ -199,6 +186,7 @@ jobs:
                       and counts.get("rules_evaluated") == len(results)
                       and counts.get("rules_passed") == len(results)
                       and bool(results)
+                      # Only report a clean pass when every result is a passing rule.
                       and all(isinstance(r, dict) and r.get("status") == "PASS" for r in results)
                   )
                   compliant = consistent_pass
@@ -227,6 +215,7 @@ jobs:
                           "| Rule | Name | Result |",
                           "|---|---|---|",
                       ]
+                      # Add a summary entry for each failed rule.
                       for rule in failures:
                           lines.append(
                               f"| `{safe(rule.get('rule_id', 'UNKNOWN'))}` "
@@ -268,7 +257,6 @@ jobs:
                           if not isinstance(advice, dict):
                               raise ValueError("AI result must be an object")
 
-                          # Do not attach stale recommendations to a different report.
                           digest = hashlib.sha256(
                               json.dumps(report, sort_keys=True, separators=(",", ":"),
                                          ensure_ascii=False).encode("utf-8")
@@ -285,13 +273,16 @@ jobs:
                                   f"**Model:** {safe(advice.get('model', 'unknown'))}",
                                   "",
                               ]
+                              # Count recommendations by rule so repeated entries can be distinguished.
                               per_rule = Counter(
                                   r.get("rule_id") for r in recommendations
                                   if isinstance(r, dict)
                               )
+                              # Index failed rules by ID to match advice to the corresponding failure.
                               failed_by_id = {
                                   r.get("rule_id"): r for r in failures
                               }
+                              # Render recommendations that match a failed rule in this report.
                               for rec in recommendations:
                                   if not isinstance(rec, dict):
                                       continue
@@ -315,6 +306,7 @@ jobs:
                                   ]
                                   suggestions = rec.get("suggested_changes", [])
                                   if isinstance(suggestions, list):
+                                      # List the suggested changes for this recommendation.
                                       for change in suggestions:
                                           lines.append(f"- {safe(change)}")
                                   lines += [
@@ -387,9 +379,6 @@ jobs:
               stream.write("\n".join(lines) + "\n")
           print("Governance job summary published.")
           PY
-      # -------------------------------------------------------
-      # Store evidence before enforcing the result
-      # -------------------------------------------------------
 
       - name: Upload governance evidence
         if: ${{ !cancelled() }}
@@ -403,9 +392,6 @@ jobs:
             architecture/generated/ai-recommendations.md
           if-no-files-found: warn
 
-      # -------------------------------------------------------
-      # Governance gate
-      # -------------------------------------------------------
 
       - name: Enforce governance result
         if: ${{ !cancelled() }}
@@ -437,6 +423,7 @@ jobs:
           print(f"Status:           {status}")
           print(f"Compliant:        {compliant}")
           if isinstance(summary, dict):
+              # Print the reported counts with human-readable labels.
               for title, key in (
                   ("Rules evaluated", "rules_evaluated"),
                   ("Rules passed", "rules_passed"),
@@ -457,6 +444,7 @@ jobs:
           )
 
           if valid:
+              # Check each rule's status and compare its violation count with its list.
               valid = all(
                   isinstance(rule, dict)
                   and rule.get("status") in {"PASS", "FAIL"}
@@ -467,14 +455,17 @@ jobs:
               )
 
           if valid:
+              # Collect failed rules to check the summary and report gate failures.
               failures = [rule for rule in rules if rule["status"] == "FAIL"]
               passed = len(rules) - len(failures)
+              # Sum the rule-level counts to cross-check the reported violation total.
               total_violations = sum(rule["violation_count"] for rule in rules)
               valid = (
                   summary.get("rules_evaluated") == len(rules)
                   and summary.get("rules_passed") == passed
                   and summary.get("rules_failed") == len(failures)
                   and summary.get("violation_count") == total_violations
+                  # Require violations for failed rules and none for passing rules.
                   and all(r["violation_count"] > 0 for r in failures)
                   and all(r["violation_count"] == 0 for r in rules if r["status"] == "PASS")
                   and (bool(failures) == (status == "FAIL"))
@@ -488,6 +479,7 @@ jobs:
 
           if status == "FAIL":
               print("Governance gate FAILED. Violated rules:")
+              # Print each failed rule and its violation count before rejecting the run.
               for rule in failures:
                   print(f"  - {rule.get('rule_id')}: {rule['violation_count']} violation(s)")
               sys.exit(1)

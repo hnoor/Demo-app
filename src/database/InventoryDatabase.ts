@@ -4,6 +4,7 @@ import {
 } from "@oselvar/c4";
 
 
+// Stores the current stock balance for each SKU in memory.
 @C4Component({
   container: "ShopApplication",
   tags: [
@@ -16,6 +17,7 @@ export class InventoryDatabase {
     new Map<string, number>();
 
 
+  // Sets the starting balance in the stock map, replacing any previous quantity.
   seedStock(
     sku: string,
     quantity: number,
@@ -27,6 +29,7 @@ export class InventoryDatabase {
   }
 
 
+  // Reads the stock map and returns zero when the SKU has no entry.
   @C4Operation()
   async getStock(
     sku: string,
@@ -35,6 +38,7 @@ export class InventoryDatabase {
   }
 
 
+  // Sets the map entry to the new balance, creating the SKU if necessary.
   @C4Operation()
   async updateStock(
     sku: string,

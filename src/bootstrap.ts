@@ -1,5 +1,3 @@
-// Importing this module registers the
-// software system and container.
 import "./architecture/Model.js";
 
 import {
@@ -35,6 +33,7 @@ import {
 } from "./ui/PosUi.js";
 
 
+// Wires fresh in-memory stores to the repositories, services, API, and UI and returns them together.
 export function createApplication() {
   const inventoryDatabase =
     new InventoryDatabase();

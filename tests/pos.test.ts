@@ -33,6 +33,7 @@ describe(
     });
 
 
+    // Buying two units at 25 must reduce stock by two and record a single sale totaling 50.
     it(
       "completes a sale",
       async () => {
@@ -64,6 +65,7 @@ describe(
     );
 
 
+    // A stock lookup from the UI must return the bread quantity seeded in the database.
     it(
       "reads stock through the normal application layers",
       async () => {
@@ -76,6 +78,7 @@ describe(
     );
 
 
+    // Requesting more milk than is available must reject without changing stock or recording a sale.
     it(
       "rejects a sale when stock is insufficient",
       async () => {

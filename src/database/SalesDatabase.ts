@@ -12,6 +12,7 @@ export interface SaleRecord {
 }
 
 
+// Keeps an in-memory history of sales in the order they were saved.
 @C4Component({
   container: "ShopApplication",
   tags: [
@@ -23,6 +24,7 @@ export class SalesDatabase {
   private readonly sales: SaleRecord[] = [];
 
 
+  // Appends the sale record to the history so subsequent reads include it.
   @C4Operation()
   async save(
     sale: SaleRecord,
@@ -31,6 +33,7 @@ export class SalesDatabase {
   }
 
 
+  // Returns a shallow copy of the sales array in insertion order.
   all(): SaleRecord[] {
     return [...this.sales];
   }

@@ -8,17 +8,20 @@ import {
 } from "./InventoryRepository.js";
 
 
+// Manages stock availability and reservations for checkout.
 @C4Component({
   container: "ShopApplication",
   tags: ["Service Layer"],
 })
 export class InventoryService {
+  // Uses the supplied repository to read and change stock balances.
   constructor(
     private readonly repository:
       InventoryRepository,
   ) {}
 
 
+  // Reads the balance and saves the remainder, or rejects without writing if stock is insufficient.
   @C4Operation()
   async reserveStock(
     sku: string,
@@ -43,6 +46,7 @@ export class InventoryService {
   }
 
 
+  // Looks up the SKU in the repository and returns its available quantity.
   @C4Operation()
   async getStock(
     sku: string,
